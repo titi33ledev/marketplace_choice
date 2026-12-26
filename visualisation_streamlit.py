@@ -1,116 +1,71 @@
 import streamlit as st
-from liste_marketplaces import filtrer_marketplaces, charger_donnees
+from liste_marketplaces import (ajouter_details, charger_donnees,
+                                charger_referentiel, filtrer_marketplaces)
 
-data = charger_donnees("data_marketplaces.xlsx")
+st.set_page_config(page_title="Marketplace Choice", layout="wide")
+
+data = charger_donnees()
+referentiel = charger_referentiel()
+
+# Tranches de panier moyen : la position dans la liste donne le segment (1 à 4)
+PANIERS = {
+    "Maison & Habitat": ["0-499", "500-999", "1000-1499", "1500+"],
+    "Mode & Chaussures": ["0-49", "50-99", "100-199", "200+"],
+    "Bébé & Enfants": ["0-99", "100-199", "200-499", "500+"],
+    "Sport": ["0-49", "50-149", "150-299", "300+"],
+    "Beauté & Santé": ["0-99", "100-199", "200-499", "500+"],
+    "DIY & Jardin": ["0-499", "500-999", "1000-1499", "1500+"],
+    "High-Tech & Électroménager": ["0-99", "100-299", "300-699", "700+"],
+}
+TYPES = {
+    "Un mixte des deux": (1, 2, 3, 4),
+    "Marketplaces Généralistes": (1, 2),
+    "Marketplaces Spécialisées": (3, 4),
+}
+COLONNES = {
+    "site": "Marketplace", "pays": "Pays", "score_100": "Score /100", "avis": "Avis",
+    "visites_mois_M": "Visites/mois (M)", "dropshipping": "Dropshipping",
+    "channable": "Channable", "commission_pct": "Commission (%)",
+    "abonnement_mois_eur": "Abonnement (€/mois)", "notes": "À savoir", "source": "Source",
+}
+
+
+def tableau(df):
+    st.dataframe(
+        df[list(COLONNES)].rename(columns=COLONNES), hide_index=True, use_container_width=True,
+        column_config={
+            "Score /100": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%d"),
+            "Source": st.column_config.LinkColumn(),
+        },
+    )
+
 
 st.title("Trouvez votre marketplace idéale 🎯")
 st.markdown("Vous allez pouvoir savoir quelles sont les marketplaces qui répondent le plus à vos produits.")
 
-# Sélection de la catégorie
-option = st.selectbox("Sélectionnez votre catégorie correspondante", 
-                      ("Maison & Habitat", "Mode & Chaussures", "Bébé & Enfants", "Sport",'Beauté & Santé',"DIY & Jardin"))
-st.write("Catégorie sélectionnée :", option)
+onglet_choix, onglet_tout = st.tabs(["Par produit", "Classement complet"])
 
-# Options de panier moyen en fonction de la catégorie
-paniers_moyens_options = {
-    'Maison & Habitat': ["0-499", "500-999", "1000-1499", "1500+"],
-    'Mode & Chaussures': ["0-49", "50-99", "100-199", "200+"],
-    'Bébé & Enfants': ["0-99", "100-199", "200-499", "500+"],
-    'Sport': ["0-49", "50-140", "150-299", "300+"],
-    'Beauté & Santé': ["0-99", "100-199", "200-499", "500+"],
-    "DIY & Jardin": ["0-499", "500-999", "1000-1499", "1500+"]
-}
+with onglet_choix:
+    c1, c2, c3 = st.columns(3)
+    categorie = c1.selectbox("Catégorie", list(PANIERS))
+    panier = c2.selectbox("Panier moyen (€)", PANIERS[categorie])
+    type_choisi = c3.selectbox("Type de marketplace", list(TYPES))
+    f1, f2, f3 = st.columns(3)
+    hors_france = f1.checkbox("Hors France uniquement", value=True)
+    channable = f2.checkbox("Compatible Channable uniquement", value=False)
+    sans_interdit = f3.checkbox("Masquer si dropshipping interdit", value=True)
 
-# Sélection du panier moyen
-options_panier_moyen = paniers_moyens_options[option]
-option_2 = st.selectbox('Choisissez votre panier moyen :', options_panier_moyen).strip()
-st.write("Prix moyen sélectionné :", option_2)
+    segment = PANIERS[categorie].index(panier) + 1
+    resultat = filtrer_marketplaces(categorie, segment, TYPES[type_choisi], data)
+    details, sans_fiche = ajouter_details(resultat, referentiel, hors_france, channable, sans_interdit)
 
-# Fonction de conversion du panier moyen
-def convertir_panier_moyen(categorie, tranche_selectionnee):
-    
-    if categorie == 'Maison & Habitat':
-        tranches = {
-            "0-499": 1,
-            "500-999": 2,
-            "1000-1499": 3,
-            "1500+": 4
-        }
-        
-    elif categorie == 'Mode & Chaussures':
-        tranches = {
-            "0-49":1,
-            "50-99":2,
-            "100-199":3,
-            "200+":4,
-        }
-        
-    elif categorie == "Sport":
-        tranches = {
-        "0-49":1,
-        "50-140":2,
-        "150-299":3,
-        "300+":4
-        }
-
-    elif categorie == "Bébé & Enfants":
-        tranches = {
-            "0-99":1,
-            "100-199":2,
-            "200-499":3,
-            "500+":4
-        }
-        
-    elif categorie == "Beauté & Santé":
-        tranches = {
-            "0-99":1,
-            "100-199":2,
-            "200-499":3,
-            "500+":4
-        }
-        
-    elif categorie == "DIY & Jardin":
-        tranches = {
-            "0-499":1,
-            "500-999": 2,
-            "1000-1499": 3,
-            "1500+": 4
-        }
-        
-    else:
-        tranches = {}
-    return tranches.get(tranche_selectionnee, 0)  # Utilisez 0 comme valeur par défaut si la tranche n'est pas trouvée
-
-# Utilisez la fonction de conversion pour obtenir le panier moyen
-panier_moyen = convertir_panier_moyen(option, option_2)
-
-
-# Sélection du type de marketplace
-option_3 = st.selectbox("Sélectionnez le type de marketplace que vous voulez", 
-                        ["Marketplaces Généralistes", "Marketplaces Spécialisées", "Un mixte des deux"])
-
-# Conversion de l'option sélectionnée pour le type de marketplace
-if option_3 == "Marketplaces Généralistes":
-    type_marketplaces = (1, 2)
-elif option_3 == "Marketplaces Spécialisées":
-    type_marketplaces = (3, 4)
-elif option_3 == "Un mixte des deux":
-    type_marketplaces = (1, 2, 3, 4)
-else:
-    type_marketplaces = (0,)  # Utiliser un tuple même pour une seule valeur pour isin
-
-# Conversion de la tranche de panier moyen en segment
-segment = convertir_panier_moyen(option, option_2)
-
-# Appel de filtrer_marketplaces avec les paramètres ajustés
-if st.button('Filtrer les marketplaces'):
-    resultat = filtrer_marketplaces(option, segment, type_marketplaces, data)
-        # Vérifier si le résultat est vide
-    if len(resultat) == 0:
-        # Afficher un message indiquant qu'aucun résultat n'a été trouvé
+    if details.empty and not sans_fiche:
         st.write("Aucune marketplace ne correspond à vos critères de sélection.")
-    else:
-        # Afficher les résultats si le DataFrame n'est pas vide
-        st.write('Marketplaces filtrées selon vos critères :')
-        st.write(resultat.to_html(index=False), unsafe_allow_html=True)
+    if not details.empty:
+        tableau(details)
+    if sans_fiche:
+        st.caption("Aussi dans la liste, sans fiche détaillée (non filtrées) : " + ", ".join(sans_fiche))
 
+with onglet_tout:
+    tableau(referentiel.sort_values("score_100", ascending=False))
+    st.caption("Les poids du score se changent dans l'onglet « Critères » du fichier Excel.")
